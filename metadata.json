@@ -1,0 +1,11 @@
+{
+  "name": "claude-to-antigravity-audit",
+  "version": "0.2.7",
+  "checked_against": {
+    "antigravity_docs_date": "2026-12-22",
+    "agy_version_validated": "1.6.2 (docs/audit rules rechecked against 1.6.2 changelog 22 Dec 2026; strict validation + renamed CLI triggering verified on 1.6.2)",
+    "agy_plugin_validate_strict": "pass (agy 1.6.1, 21 Dec 2026; re-verified renamed pack on agy 1.6.2, 22 Dec 2026)",
+    "signed_in_triggering": "verified in Antigravity CLI on synthetic repo (agy 1.6.1, 21 Dec 2026; renamed skill re-verified on agy 1.6.2, 22 Dec 2026); App verified on synthetic repo before the rename, 21 Dec 2026; App re-run under new name pending"
+  },
+  "licence": "MIT"
+}

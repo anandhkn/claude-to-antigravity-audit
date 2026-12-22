@@ -1,0 +1,4 @@
+---
+paths: ["*.ts"]
+---
+TS rules

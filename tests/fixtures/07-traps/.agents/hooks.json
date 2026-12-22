@@ -1,0 +1,1 @@
+{"PreToolUse":[{"matcher":"Bash","command":"python3 .agents/hooks/gone.py","timeout":0},{"enabled":false,"command":".agents/hooks/disabled-missing.sh"}]}
