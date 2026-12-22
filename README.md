@@ -47,6 +47,13 @@ python3 -I <your-project-dir>/.agents/skills/claude-to-antigravity-audit/scripts
 
 Exit code 1 means findings were reported — it is not a crash.
 
+Large project? `.claude/worktrees/` is skipped by default (each skipped
+worktree is listed in the report), and `--exclude <pattern>` (repeatable)
+prunes other big folders from the scan, e.g.
+`audit.py --exclude assets --exclude node_modules <your-project-dir>`.
+If the scan still hits its entry cap, the report names which checks may
+be incomplete.
+
 ## Reading the report
 
 - **Blockers** — things Antigravity will ignore or that will not work
@@ -110,7 +117,7 @@ files you modified are kept.
 
 ## What is verified — and what is not
 
-Verified: 92/92 pack tests (fixtures, fix lifecycle, adversarial
+Verified: 102/102 pack tests (fixtures, fix lifecycle, adversarial
 security cases); read-only audits of 17 public repos; frontmatter
 passes `agy plugin validate --strict` on agy 1.6.2; triggering in the signed-in Antigravity CLI
 on a synthetic repo (re-verified after the rename: 2 planted blockers

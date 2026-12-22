@@ -253,3 +253,10 @@ mcpconfig comment/BOM parsing fix and plugin-import exit-code fix
 do not change audit findings. CHECKED_AGY bumped to 1.6.2 and docs
 check date to 2026-12-22, so 1.6.2 users no longer get the
 newer-than-checked warning.
+
+v0.2.8 real-run fixes (22 Dec 2026): worktree skip+listing, --exclude,
+cap-detail, symlink target naming, grouped permissions finding and
+CLAUDE.md size check implemented in audit.py with 10 regression tests;
+suite 102 passed / 0 failed. Read-only behaviour unchanged (fixture
+hash checks still in suite).
+

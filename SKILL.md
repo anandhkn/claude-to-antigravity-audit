@@ -21,7 +21,9 @@ policies, Trusted Folders).
 Run `python3 -I <absolute-path-to-skill>/scripts/audit.py <project-dir>`
 (the `-I` stops planted modules in the repo from being imported) if
 available; otherwise inspect by hand. For untrusted repos prefer a
-plugin-mode install outside the repo over a copy inside it. Check:
+plugin-mode install outside the repo over a copy inside it. On large
+projects add `--exclude <pattern>` (repeatable) for big asset/build
+folders; `.claude/worktrees/` is skipped by default and listed. Check:
 
 - `CLAUDE.md` without `AGENTS.md` (Antigravity ignores workspace
   `CLAUDE.md`), or both files with no `@AGENTS.md` import (drift).
@@ -85,7 +87,7 @@ You are done when it loads the rules, follows the permissions, runs
 the hooks, and produces a diff the user would merge — not when the
 importer says "done".
 
-## Evidence limits (pack v0.2.7; docs checked 22 Dec 2026; agy 1.6.2,
+## Evidence limits (pack v0.2.8; docs checked 22 Dec 2026; agy 1.6.2,
 rename re-verified on agy 1.6.2)
 
 - Triggering verified in signed-in Antigravity CLI on a synthetic repo:

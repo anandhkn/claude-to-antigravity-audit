@@ -379,6 +379,81 @@ def main():
               code == 1 and (rdest / "SKILL.md").exists()
               and "symlink" in out and "Traceback" not in out, out)
 
+        # --- real-run fixes (v0.2.8): worktrees, --exclude, cap detail,
+        # symlink targets, grouped permissions, CLAUDE.md size ---
+        big = Path(tmp) / "bigproj"
+        (big / ".claude/worktrees/image-face-detection-failure-8834a9").mkdir(parents=True)
+        (big / ".claude/worktrees/other-wt").mkdir(parents=True)
+        (big / ".claude/worktrees/image-face-detection-failure-8834a9/CLAUDE.md").write_text("# wt rules\n" * 50)
+        (big / "CLAUDE.md").write_text("# Rules\n")
+        (big / "AGENTS.md").write_text("# Rules\n")
+        code, out = run([AUDIT, big])
+        check("worktrees skipped, no nested noise",
+              "nested-claude-md-unpaired" not in out and "worktrees-skipped" in out, out)
+        check("every skipped worktree listed",
+              "image-face-detection-failure-8834a9" in out and "other-wt" in out, out)
+
+        assets = Path(tmp) / "assetproj"
+        (assets / "assets").mkdir(parents=True)
+        (assets / "assets/CLAUDE.md").write_text("# asset rules\n" * 50)
+        (assets / "CLAUDE.md").write_text("# Rules\n")
+        (assets / "AGENTS.md").write_text("# Rules\n")
+        code, out = run([AUDIT, assets])
+        check("nested finding without exclude", "nested-claude-md-unpaired" in out, out)
+        code, out = run([AUDIT, "--exclude", "assets", assets])
+        check("--exclude prunes folder", "nested-claude-md-unpaired" not in out, out)
+        code, out = run([AUDIT, "--exclude=assets", assets])
+        check("--exclude= form works", "nested-claude-md-unpaired" not in out, out)
+        code, out = run([AUDIT, "--exclude"])
+        check("--exclude without pattern is usage error", code == 2, out)
+
+        capped = Path(tmp) / "cappedproj"
+        capped.mkdir()
+        (capped / "CLAUDE.md").write_text("# Rules\n")
+        (capped / "AGENTS.md").write_text("# Rules\n")
+        for i in range(210):
+            d = capped / f"pkg{i:03d}"; d.mkdir()
+            for j in range(100):
+                (d / f"f{j}.txt").write_text("x")
+        code, out = run([AUDIT, capped])
+        check("cap names incomplete checks",
+              "scan-capped" in out and "nested CLAUDE.md pairing" in out
+              and "Root setup checks" in out and "--exclude" in out, out[-500:])
+
+        linkp = Path(tmp) / "linkagent"
+        (linkp / ".claude/agents").mkdir(parents=True)
+        (linkp / "gtm/agents").mkdir(parents=True)
+        (linkp / "gtm/agents/ugc-reviewer.md").write_text(
+            "---\nname: ugc-reviewer\ndescription: reviews\ntools: Read, Bash\n---\nReview.\n")
+        (linkp / ".claude/agents/ugc-reviewer.md").symlink_to("../../gtm/agents/ugc-reviewer.md")
+        (linkp / "CLAUDE.md").write_text("# Rules\n")
+        (linkp / "AGENTS.md").write_text("# Rules\n")
+        code, out = run([AUDIT, linkp])
+        check("symlink finding names real file",
+              "symlink to gtm/agents/ugc-reviewer.md" in out, out)
+
+        permp = Path(tmp) / "permproj"
+        (permp / ".claude").mkdir(parents=True)
+        (permp / ".claude/settings.json").write_text(json.dumps(
+            {"permissions": {"allow": ["Bash(git *)"]}}))
+        (permp / ".claude/settings.local.json").write_text(json.dumps(
+            {"permissions": {"allow": ["Read(src/**)"]}}))
+        (permp / "CLAUDE.md").write_text("# Rules\n")
+        (permp / "AGENTS.md").write_text("# Rules\n")
+        code, out = run([AUDIT, permp])
+        check("permissions grouped into one finding",
+              out.count("permissions-claude-syntax") == 1
+              and "settings.json and .claude/settings.local.json" in out
+              and "Bash(" in out and "Read(" in out, out)
+
+        overs = Path(tmp) / "oversized-claude"
+        overs.mkdir()
+        (overs / "CLAUDE.md").write_text("# Rules\n" + "x" * 25000)
+        (overs / "AGENTS.md").write_text("# Rules\n")
+        code, out = run([AUDIT, overs])
+        check("CLAUDE.md size checked with AGENTS.md present",
+              "claude-md-oversized" in out and "24,000" in out, out)
+
     print(f"\n{PASS} passed, {FAIL} failed")
     for f in FAILURES:
         print(f"FAIL: {f}")

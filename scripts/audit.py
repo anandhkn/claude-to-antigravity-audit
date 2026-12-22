@@ -6,7 +6,7 @@ will skip or what may fail silently. Never writes to the target and
 never executes anything found in it.
 Exit 0 = no findings, 1 = findings, 2 = bad usage.
 """
-import json, os, re, shutil, subprocess, sys, time
+import fnmatch, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 CLAUDE_TOOLS = {"Read","Glob","Grep","Edit","MultiEdit","Write","Bash","WebSearch","WebFetch"}
@@ -19,7 +19,7 @@ MAX_SCAN = 20_000             # directory entries scanned per audit
 DEADLINE_S = 20               # wall-clock budget; audit reports what it has
 CHECKED_AGY = "1.6.2"         # agy version this pack was validated against
 CHECKED_DOCS = "2026-12-22"   # Antigravity docs check date
-PACK_VERSION = "0.2.7"
+PACK_VERSION = "0.2.8"
 
 _SECRET_PATTERNS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "[REDACTED PRIVATE KEY]"),
@@ -138,7 +138,7 @@ def expand_rule(path, stack=(), depth=0, problems=None, root=None):
         out = out[:MAX_EXPANDED]
     return out, problems
 
-def audit(root: Path):
+def audit(root: Path, excludes=()):
     f = []  # (severity, code, message)
     def add(sev, code, msg): f.append((sev, code, msg))
     def rel(p):
@@ -153,6 +153,15 @@ def audit(root: Path):
         if not p.is_symlink(): return False
         try: p.resolve().relative_to(root.resolve()); return False
         except Exception: return True
+    def link_note(p):
+        # Findings name the real file when the flagged path is a symlink
+        # into the project, so the suggested fix points at the source.
+        if not Path(p).is_symlink(): return ""
+        try:
+            target = Path(p).resolve().relative_to(root.resolve())
+        except Exception:
+            return ""
+        return f" (symlink to {target})"
     if _outside(claude_md):
         add("WARN","claude-md-symlink-outside","CLAUDE.md is a symlink resolving outside the project; not read.")
     elif claude_md.exists() and claude_md.stat().st_size == 0 and not agents_md.exists():
@@ -164,6 +173,11 @@ def audit(root: Path):
         add("BLOCKER","workspace-claude-md-ignored",
             "CLAUDE.md exists but AGENTS.md does not. Antigravity ignores workspace CLAUDE.md; "
             "put shared rules in AGENTS.md and make CLAUDE.md import it with @AGENTS.md.")
+    if (claude_md.exists() and agents_md.exists() and not same_file
+            and not _outside(claude_md) and claude_md.stat().st_size > RULE_LIMIT):
+        add("WARN","claude-md-oversized",
+            f"CLAUDE.md is {claude_md.stat().st_size} bytes, over Antigravity's 24,000-byte rule limit; "
+            "if its rules move to AGENTS.md they would truncate there. Split it first.")
     if claude_md.exists() and agents_md.exists() and not same_file and not re.search(r"(?m)^@(?:\./)?AGENTS\.md\s*$", read_capped(claude_md).replace("\r\n","\n")):
         add("WARN","claude-md-not-importing-agents",
             "Both CLAUDE.md and AGENTS.md exist but CLAUDE.md does not import @AGENTS.md; the two can drift.")
@@ -214,7 +228,7 @@ def audit(root: Path):
                     pass
                 else: missing.append(item.name)
             if missing:
-                ex = ", ".join(missing[:3]) + ("…" if len(missing)>3 else "")
+                ex = ", ".join(m + link_note(src/m) for m in missing[:3]) + ("…" if len(missing)>3 else "")
                 add("BLOCKER",f"project-{kind}-not-moved",
                     f"{len(missing)} item(s) in .claude/{kind}/ have no .agents/{kind}/ counterpart ({ex}); the importer skips project setup.")
             for name in dangling:
@@ -242,7 +256,7 @@ def audit(root: Path):
                 seen_sk.add(rk)
                 if not frontmatter(read_capped(sk)).get("description"):
                     add("WARN","skill-missing-description",
-                        f"{rel(sk)} has no description in frontmatter; Antigravity needs it to know when to use the skill.")
+                        f"{rel(sk)}{link_note(sk)} has no description in frontmatter; Antigravity needs it to know when to use the skill.")
     seen_ag = set()
     for base in (root/".agents/agents", root/".claude/agents"):
         if base.is_dir():
@@ -263,8 +277,9 @@ def audit(root: Path):
                 model = fm.get("model","")
                 if model and model not in AGY_MODELS: issues.append(f"model '{model}' (use inherit, flash, pro, or remove)")
                 if issues:
-                    add("WARN","agent-frontmatter-issues", f"{rel(ag)}: " + "; ".join(issues) + ".")
+                    add("WARN","agent-frontmatter-issues", f"{rel(ag)}{link_note(ag)}: " + "; ".join(issues) + ".")
     # Hooks / permissions left in Claude settings
+    _perm_files, _perm_forms, _perm_trap = [], set(), False
     for s in (root/".claude/settings.json", root/".claude/settings.local.json"):
         if s.exists():
             try: data = json.loads(read_capped(s))
@@ -280,15 +295,19 @@ def audit(root: Path):
                 add("WARN","settings-keys-not-imported",
                     f"{rel(s)} sets {extra_keys}; these Claude settings do not import — recreate equivalents manually if needed.")
             perms = json.dumps(data.get("permissions",{}))
-            forms = sorted({m for m in ("Bash(","Read(","Edit(","Write(","WebFetch(","WebSearch(","mcp__") if m in perms})
+            forms = {m for m in ("Bash(","Read(","Edit(","Write(","WebFetch(","WebSearch(","mcp__") if m in perms}
             if forms:
-                extra = ""
+                _perm_files.append(rel(s)); _perm_forms |= forms
                 if re.search(r"Bash\([^)]*\s\*\)", perms) or "Bash(" in perms and ":*)" in perms:
-                    extra = (" Trap: Bash(git *) copied literally to command(git *) never matches; "
-                             "use command(git). Mid-pattern wildcards need per-token regex: forms.")
-                add("WARN","permissions-claude-syntax",
-                    f"{rel(s)} uses Claude permission syntax {forms}; Antigravity uses command(...) etc. "
-                    "Rewrite and test allow/ask/deny with harmless commands. Note: a broad Ask beats a more specific Allow." + extra)
+                    _perm_trap = True
+    if _perm_files:
+        extra = ""
+        if _perm_trap:
+            extra = (" Trap: Bash(git *) copied literally to command(git *) never matches; "
+                     "use command(git). Mid-pattern wildcards need per-token regex: forms.")
+        add("WARN","permissions-claude-syntax",
+            f"{' and '.join(_perm_files)} use Claude permission syntax {sorted(_perm_forms)}; Antigravity uses command(...) etc. "
+            "Rewrite and test allow/ask/deny with harmless commands. Note: a broad Ask beats a more specific Allow." + extra)
     # Antigravity hooks: structured parse
     hooks = root/".agents/hooks.json"
     if hooks.exists():
@@ -368,16 +387,40 @@ def audit(root: Path):
     nested = []
     _deadline = time.monotonic() + DEADLINE_S
     _scanned = [0]
+    _capped = [False]
+    def _excluded(dirpath, d):
+        rel_dir = os.path.relpath(os.path.join(dirpath, d), root)
+        return any(fnmatch.fnmatch(d, pat) or fnmatch.fnmatch(rel_dir, pat)
+                   or fnmatch.fnmatch(rel_dir, pat.rstrip("/") + "/*")
+                   for pat in excludes)
     def _walk():
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-            dirnames[:] = [d for d in dirnames if d not in skip_parts and not os.path.islink(os.path.join(dirpath, d))]
+            # .claude/worktrees/ holds full checkouts; scanning them
+            # duplicates every nested finding and eats the scan cap.
+            dirnames[:] = [d for d in dirnames
+                           if d not in skip_parts
+                           and not (d == "worktrees" and Path(dirpath).name == ".claude")
+                           and not _excluded(dirpath, d)
+                           and not os.path.islink(os.path.join(dirpath, d))]
             _scanned[0] += len(dirnames) + len(filenames)
             if _scanned[0] > MAX_SCAN or time.monotonic() > _deadline:
+                _capped[0] = True
                 return
             yield Path(dirpath), dirnames, filenames
     _entries = list(_walk())
-    if _scanned[0] > MAX_SCAN:
-        add("INFO","scan-capped", f"Directory scan capped at {MAX_SCAN} entries; nested checks may be incomplete.")
+    _wt = root/".claude/worktrees"
+    if _wt.is_dir():
+        _names = sorted(d.name for d in _wt.iterdir() if d.is_dir())
+        if _names:
+            add("INFO","worktrees-skipped",
+                f"Skipped .claude/worktrees/ ({len(_names)} worktree(s): {', '.join(_names)}); "
+                "audit a worktree separately if it has its own setup.")
+    if _capped[0]:
+        add("INFO","scan-capped",
+            f"Directory scan stopped at the {MAX_SCAN}-entry cap (or time budget) before covering the whole tree. "
+            "Checks that may be incomplete: nested CLAUDE.md pairing and nested .claude/ detection. "
+            "Root setup checks (rules, skills, agents, hooks, permissions, MCP) are complete. "
+            "Re-run with --exclude <folder> for large asset/build folders to stay under the cap.")
     for cm in sorted(Path(d)/fn for d, _, fns in _entries for fn in fns if fn == "CLAUDE.md"):
         if cm.parent == root: continue
         if skip_parts & set(cm.relative_to(root).parts): continue
@@ -412,12 +455,24 @@ MANUAL = [
 ]
 
 def main():
-    if len(sys.argv) != 2:
-        print("usage: audit.py <project-dir>"); return 2
-    root = Path(sys.argv[1]).resolve()
+    args, excludes = [], []
+    it = iter(sys.argv[1:])
+    for a in it:
+        if a == "--exclude":
+            pat = next(it, None)
+            if pat is None:
+                print("usage: audit.py [--exclude <pattern>]... <project-dir>"); return 2
+            excludes.append(pat)
+        elif a.startswith("--exclude="):
+            excludes.append(a.split("=", 1)[1])
+        else:
+            args.append(a)
+    if len(args) != 1:
+        print("usage: audit.py [--exclude <pattern>]... <project-dir>"); return 2
+    root = Path(args[0]).resolve()
     if not root.is_dir():
         print(f"not a directory: {root}"); return 2
-    findings = audit(root)
+    findings = audit(root, excludes)
     print(f"# Migration audit (read-only): {root.name}")
     print(f"Pack v{PACK_VERSION}; docs checked {CHECKED_DOCS}; validated against agy {CHECKED_AGY}.")
     warn = stale_warning()

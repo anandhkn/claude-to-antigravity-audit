@@ -1,6 +1,6 @@
 {
   "name": "claude-to-antigravity-audit",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "checked_against": {
     "antigravity_docs_date": "2026-12-22",
     "agy_version_validated": "1.6.2 (docs/audit rules rechecked against 1.6.2 changelog 22 Dec 2026; strict validation + renamed CLI triggering verified on 1.6.2)",

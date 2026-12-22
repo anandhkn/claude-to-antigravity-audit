@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.8 — 2026-12-22
+
+Real-run fixes from a large project:
+- `.claude/worktrees/` skipped by default, every skipped worktree listed.
+- `--exclude <pattern>` (repeatable) prunes big folders from the scan.
+- Scan-cap finding now names which checks may be incomplete.
+- Findings on symlinked files name the real target file.
+- Permissions-syntax issue grouped into one finding across
+  settings.json and settings.local.json.
+- CLAUDE.md size checked against the 24,000-byte rule limit even when
+  AGENTS.md already exists.
+- 10 regression tests added; 102/102 tests. audit.py stays read-only.
+
 ## 0.2.7 — 2026-12-22
 
 - Checked-against agy bumped to 1.6.2 after rechecking the 1.6.2
