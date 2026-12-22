@@ -87,7 +87,7 @@ You are done when it loads the rules, follows the permissions, runs
 the hooks, and produces a diff the user would merge — not when the
 importer says "done".
 
-## Evidence limits (pack v0.2.8; docs checked 22 Dec 2026; agy 1.6.2,
+## Evidence limits (pack v0.2.9; docs checked 22 Dec 2026; agy 1.6.2,
 rename re-verified on agy 1.6.2)
 
 - Triggering verified in signed-in Antigravity CLI on a synthetic repo:

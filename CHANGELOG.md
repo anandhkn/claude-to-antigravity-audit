@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9 — 2026-12-22
+
+- README: "Quick install" section with the `npx skills add` command,
+  what it copies, and how to remove it with `npx skills remove`.
+  Docs only; no script changes. 102/102 tests.
+
 ## 0.2.8 — 2026-12-22
 
 Real-run fixes from a large project:

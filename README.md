@@ -11,6 +11,26 @@ Gemini CLI**, which uses different files and concepts.
 
 ## Install
 
+### Quick install
+
+From the project you want to audit, run:
+
+```bash
+npx skills add anandhkn/claude-to-antigravity-audit -a antigravity -y
+```
+
+`-a antigravity` puts the skill where Antigravity looks for it:
+`.agents/skills/claude-to-antigravity-audit/` in that project. This
+copies the whole repo (tests, docs and `.github` too) and writes a
+`skills-lock.json` in the project. To remove it, use the skills CLI,
+not `install.py --uninstall`:
+
+```bash
+npx skills remove claude-to-antigravity-audit -y
+```
+
+### Install with install.py
+
 Download the release zip (or clone this repo), unzip it, then install
 into the project you want to audit:
 

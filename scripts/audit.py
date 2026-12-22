@@ -19,7 +19,7 @@ MAX_SCAN = 20_000             # directory entries scanned per audit
 DEADLINE_S = 20               # wall-clock budget; audit reports what it has
 CHECKED_AGY = "1.6.2"         # agy version this pack was validated against
 CHECKED_DOCS = "2026-12-22"   # Antigravity docs check date
-PACK_VERSION = "0.2.8"
+PACK_VERSION = "0.2.9"
 
 _SECRET_PATTERNS = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S), "[REDACTED PRIVATE KEY]"),
